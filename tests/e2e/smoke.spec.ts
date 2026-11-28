@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+// Every test context is "a returning user": the boot-time welcome overlay
+// must not appear (tests that exercise it clear these keys themselves).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("design-studio-welcomed", "1");
+  });
+});
+
 const SPEC = {
   name: "E2E Spec Screen",
   preset: "easeui-screen",
@@ -657,4 +665,132 @@ test("a name edit reverts with one undo", async ({ page }) => {
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator(".inspector-panel input").first()).toHaveValue(original);
+});
+
+test("welcome onboarding offers templates and creates a dashboard", async ({ page }) => {
+  // one-shot per tab: clear for THIS boot, survive the later reload
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("__welcomed_cleared")) {
+      sessionStorage.setItem("__welcomed_cleared", "1");
+      localStorage.removeItem("design-studio-welcomed");
+      localStorage.removeItem("design-studio-doc-v1");
+    }
+  });
+  await page.goto("/");
+  const overlay = page.locator(".welcome-modal");
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("빈 문서");
+  await expect(overlay).toContainText("모바일 앱");
+  // The Inter webfont swap can shift the grid right before the click; settle first.
+  await page.evaluate(() => document.fonts.ready);
+
+  await overlay.getByRole("button", { name: /대시보드/ }).click();
+  // First-run template render is heavy (nested auto-layout + hug sizing on a
+  // cold dev compile); let it settle before asserting, then assert normally.
+  await page.waitForTimeout(1500);
+  await expect(page.locator(".canvas-statusbar")).toContainText("대시보드");
+  expect(await canvasNodeCount(page)).toBeGreaterThan(10);
+
+  // Choice persists: no overlay on the next boot.
+  await page.reload();
+  await page.locator(".canvas-statusbar").waitFor();
+  await expect(page.locator(".welcome-modal")).toHaveCount(0);
+  await expect(page.locator(".canvas-statusbar")).toContainText("대시보드");
+});
+
+test("welcome blank document starts empty", async ({ page }) => {
+  // one-shot per tab: clear for THIS boot, survive the later reload
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("__welcomed_cleared")) {
+      sessionStorage.setItem("__welcomed_cleared", "1");
+      localStorage.removeItem("design-studio-welcomed");
+      localStorage.removeItem("design-studio-doc-v1");
+    }
+  });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await page.locator(".welcome-modal").getByRole("button", { name: /빈 문서/ }).click();
+  await expect(page.locator(".canvas-statusbar")).toContainText("새 문서");
+  // one empty page frame only
+  await expect(canvasNodeCount(page)).resolves.toBe(1);
+});
+
+test("status board groups pages by devStatus and jumps back to canvas", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".layer-row").first().waitFor();
+
+  await page.getByRole("button", { name: "보드", exact: true }).click();
+  const board = page.locator(".status-board");
+  await expect(board).toBeVisible();
+  // fixture root ships dev_status: ready → the card sits in the ready column
+  await expect(board.locator(".board-column[data-status=ready] .board-card")).toHaveCount(1);
+
+  await board.locator(".board-card select").selectOption("done");
+  await expect(board.locator(".board-column[data-status=done] .board-card")).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board.locator(".board-column[data-status=ready] .board-card")).toHaveCount(1);
+
+  await board.locator(".board-column[data-status=ready] .board-card").click();
+  await expect(board).toHaveCount(0);
+  await expect(page.locator(".inspector-panel")).toContainText("화면");
+});
+
+test("DTCG export writes standard tokens and import merges a collection", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".layer-row").first().waitFor();
+
+  await page.getByRole("button", { name: "변수" }).click();
+  const modal = page.locator(".variables-modal");
+  await expect(modal).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    modal.getByRole("button", { name: "DTCG 내보내기" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("design-tokens.json");
+  const path = await download.path();
+  const content = path ? (await import("node:fs")).readFileSync(path, "utf8") : "";
+  expect(content).toContain('"$type": "color"');
+  expect(content).toContain('"$schema"');
+  // nested path: core.bg.canvas
+  expect(content).toMatch(/"core":\s*{[\s\S]*"bg":\s*{[\s\S]*"canvas":\s*{/);
+
+  const dtcgIn = "/tmp/dtcg-in.json";
+  (await import("node:fs")).writeFileSync(
+    dtcgIn,
+    JSON.stringify({ acme: { brand: { base: { $type: "color", $value: "#ff0000" } } } })
+  );
+  await modal.locator("#dtcg-import").setInputFiles(dtcgIn);
+  await expect(modal).toContainText("acme.brand.base");
+  // mode-less token lands with both modes set to $value
+  await modal.locator(".variable-row", { hasText: "acme.brand.base" }).locator('input[type=color]').first().evaluate((el) => {
+    if ((el as HTMLInputElement).value.toLowerCase() !== "#ff0000") throw new Error("light mode should be #ff0000");
+  });
+});
+
+test("check-designs lint finds and fixes a hardcoded variable color", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".layer-row").first().waitFor();
+
+  // Hardcode the header fill to the exact dark value of $easeui.bg.panel.
+  await page.locator(".layer-name").filter({ hasText: "Top Header Bar" }).click();
+  const fillSelect = page.locator(".field-wide", { hasText: "색 (변수 바인딩)" }).locator("select").first();
+  await fillSelect.selectOption("__literal");
+  const hex = page.locator(".field-wide", { hasText: "HEX" }).locator("input");
+  await hex.fill("#161b22");
+
+  await page.getByRole("button", { name: "변수" }).click();
+  const modal = page.locator(".variables-modal");
+  await modal.getByRole("button", { name: "디자인 검사" }).click();
+  const row = modal.locator(".lint-row", { hasText: "Top Header Bar" });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("$easeui.bg.panel");
+
+  await modal.getByRole("button", { name: "모두 치환" }).click();
+  await expect(modal.locator(".lint-row")).toHaveCount(0);
+
+  // The node is bound to the alias again (one undo reverts the fix).
+  await page.keyboard.press("ControlOrMeta+z");
+  await modal.getByRole("button", { name: "디자인 검사" }).click();
+  await expect(modal.locator(".lint-row")).toHaveCount(1);
 });

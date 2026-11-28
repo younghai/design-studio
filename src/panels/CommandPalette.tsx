@@ -31,6 +31,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }): Re
       { id: "mode", label: `모드 전환 (${state.doc.mode === "dark" ? "Dark→Light" : "Light→Dark"})`, run: () => dispatch({ type: "set-mode", mode: state.doc.mode === "dark" ? "light" : "dark" }) },
       { id: "devmode", label: "Dev Mode 전환 (Shift+D)", run: () => dispatch({ type: "set-devmode", on: !state.devMode }) },
       { id: "add-page", label: "새 화면 추가", run: () => dispatch({ type: "add-page" }) },
+      { id: "view-board", label: "상태 보드 보기", run: () => dispatch({ type: "set-view", view: "board" }) },
+      { id: "view-canvas", label: "캔버스로 돌아가기", run: () => dispatch({ type: "set-view", view: "canvas" }) },
       { id: "undo", label: "되돌리기 (⌘Z)", disabled: state.undoStack.length === 0, run: () => dispatch({ type: "undo" }) },
       { id: "redo", label: "다시 실행 (⌘⇧Z)", disabled: state.redoStack.length === 0, run: () => dispatch({ type: "redo" }) },
       { id: "fit-all", label: "전체 보기 (Shift+1)", run: () => window.dispatchEvent(new Event("ds-fit-all")) },

@@ -7,8 +7,11 @@ import type {
   StudioNode,
   StyleProps,
   TextProps,
+  VariableCollection,
 } from "../model/types";
 import { makeInitialDocument } from "../model/fixtures";
+import { applyLintFix } from "../model/lint";
+import type { LintFix } from "../model/lint";
 
 export type Tool = "select" | "frame" | "text" | "rect" | "ellipse";
 
@@ -49,6 +52,9 @@ export type Action =
   | { type: "set-variable"; collection: string; path: string; mode: Mode; value: string }
   | { type: "set-tool"; tool: Tool }
   | { type: "set-devmode"; on: boolean }
+  | { type: "set-view"; view: "canvas" | "board" }
+  | { type: "import-collections"; collections: VariableCollection[] }
+  | { type: "lint-fix-colors"; fixes: LintFix[] }
   | { type: "set-viewport"; zoom?: number; panX?: number; panY?: number }
   | { type: "toast"; message: string | null }
   | { type: "copy" }
@@ -64,6 +70,7 @@ export interface AppState {
   primaryId: string | null;
   tool: Tool;
   devMode: boolean;
+  view: "canvas" | "board";
   zoom: number;
   panX: number;
   panY: number;
@@ -254,6 +261,29 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, tool: action.tool };
     case "set-devmode":
       return { ...state, devMode: action.on };
+    case "set-view":
+      return { ...state, view: action.view };
+    case "import-collections": {
+      let collections = [...state.doc.collections];
+      for (const inc of action.collections) {
+        const idx = collections.findIndex((c) => c.name === inc.name);
+        if (idx >= 0) {
+          collections[idx] = { ...collections[idx], variables: { ...collections[idx].variables, ...inc.variables } };
+        } else {
+          collections = [...collections, inc];
+        }
+      }
+      return { ...state, ...withUndo(state, { ...state.doc, collections }) };
+    }
+    case "lint-fix-colors": {
+      let doc = state.doc;
+      for (const fix of action.fixes) {
+        const hit = findInDoc(doc, fix.id);
+        if (!hit) continue;
+        doc = mapPage(doc, hit.pageIndex, (root) => mapTree(root, fix.id, (n) => applyLintFix(n, fix)));
+      }
+      return { ...state, ...withUndo(state, doc) };
+    }
     case "set-viewport":
       return {
         ...state,
@@ -547,6 +577,7 @@ export function makeInitialState(): AppState {
     primaryId: null,
     tool: "select",
     devMode: false,
+    view: "canvas",
     zoom: 0.55,
     panX: 40,
     panY: 40,

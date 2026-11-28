@@ -6,6 +6,8 @@ import LayersPanel from "./panels/LayersPanel";
 import Inspector from "./panels/Inspector";
 import VariablesPanel from "./panels/VariablesPanel";
 import CommandPalette from "./panels/CommandPalette";
+import Welcome from "./panels/Welcome";
+import StatusBoard from "./panels/StatusBoard";
 import CanvasView from "./canvas/CanvasView";
 import { installTextMeasurer } from "./canvas/measureBridge";
 import CodegenPanel from "./devmode/CodegenPanel";
@@ -17,6 +19,14 @@ function AppInner(): React.ReactElement {
   const [variablesOpen, setVariablesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [measureTick, setMeasureTick] = useState(0);
+  // Boot-time gate: only users with no document and no prior choice see it.
+  const [welcomeOpen, setWelcomeOpen] = useState(() => {
+    try {
+      return !localStorage.getItem("design-studio-doc-v1") && !localStorage.getItem("design-studio-welcomed");
+    } catch {
+      return false;
+    }
+  });
   const restoredRef = useRef(false);
   useShortcuts();
 
@@ -68,11 +78,24 @@ function AppInner(): React.ReactElement {
       <Toolbar variablesOpen={variablesOpen} onToggleVariables={() => setVariablesOpen((v) => !v)} />
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <LayersPanel />
-        <CanvasView measureTick={measureTick} />
+        {state.view === "board" ? <StatusBoard /> : <CanvasView measureTick={measureTick} />}
         {state.devMode ? <CodegenPanel /> : <Inspector />}
       </div>
       {variablesOpen && <VariablesPanel onClose={() => setVariablesOpen(false)} />}
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+      {welcomeOpen && (
+        <Welcome
+          onPick={(doc) => {
+            dispatch({ type: "load-document", doc });
+            try {
+              localStorage.setItem("design-studio-welcomed", "1");
+            } catch {
+              // private mode — welcome may reappear; harmless
+            }
+            setWelcomeOpen(false);
+          }}
+        />
+      )}
       {state.toast && <div className="toast">{state.toast}</div>}
     </div>
   );

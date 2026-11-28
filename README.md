@@ -9,6 +9,8 @@ pnpm install   # 이미 완료되어 있음
 pnpm dev       # http://localhost:5173
 pnpm build     # dist/ 프로덕션 번들 (tsc --noEmit + vite build)
 pnpm cli       # 스펙 JSON → 문서/SVG/코드 헤드리스 변환 (--spec, --out)
+node scripts/stress-gen.mjs N out.json   # P1 벤치마크용 스트레스 문서 생성
+node scripts/stress-measure.mjs doc.json # 라이브 드래그 프레임·undo 비용 측정
 ```
 
 ## 배포 (GitHub Pages)
@@ -25,6 +27,10 @@ Cloudflare Pages / Vercel / Netlify도 가능합니다. 빌드 커맨드 `pnpm b
 
 - **다중 화면 문서 (schema v2)**: 한 문서에 여러 화면(페이지)을 무한 캔버스에 배치. v1 저장 문서는 로드 시 자동 마이그레이션.
 - **문서 모델**: 프레임/텍스트/사각형/타원 노드 트리. 원본의 선언적 `NodeSpec` JSON과 필드 호환. 채움은 단색·그라데이션·이미지, 효과는 드롭 섀도.
+- **온보딩 템플릿**: 첫 방문 시 빈 문서 / 모바일 앱 / 대시보드 / EaseUI 데모 중 선택.
+- **상태 보드**: 화면을 설계중·개발준비·완료 칸반으로 보는 토글 뷰(보드→캔버스 점프 포함).
+- **W3C DTCG 토큰**: 변수 컬렉션을 표준 디자인 토큰 JSON으로 내보내고 가져옵니다(Penpot·Style Dictionary 호환).
+- **디자인 검사**: 변수값과 같은 하드코딩 색을 찾아 목록화하고 한 번에 변수로 치환합니다.
 - **Auto-Layout**: row/column 재귀 배치, gap/padding/align/justify, 노드별 Hug/Fill/Fixed 크기.
 - **라이브 변수**: `$collection.path` 별칭으로 색을 토큰에 바인딩. Light/Dark 모드 전환 시 캔버스가 즉시 재렌더됩니다. 변수 패널에서 모드별 값을 편집할 수 있습니다.
 - **캔버스 편집**: 클릭 선택, Shift/⌘ 클릭 다중 선택, 빈 캔버스 드래그 마키 선택(가지별 최상위), 강체 다중 이동, 8핸들 리사이즈, 스페이스 팬, ⌘+휠 줌, 더블클릭 텍스트 인라인 편집, ⌘C/⌘X/⌘V 클립보드.

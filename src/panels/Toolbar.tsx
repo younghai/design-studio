@@ -76,6 +76,13 @@ export default function Toolbar({ variablesOpen, onToggleVariables }: ToolbarPro
         >
           {state.doc.mode === "dark" ? "Dark" : "Light"}
         </button>
+        <button
+          className={state.view === "board" ? "active" : ""}
+          title="상태 보드 (⌘K → 상태 보드)"
+          onClick={() => dispatch({ type: "set-view", view: state.view === "board" ? "canvas" : "board" })}
+        >
+          보드
+        </button>
         <button className={variablesOpen ? "active" : ""} onClick={onToggleVariables}>
           변수
         </button>
